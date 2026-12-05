@@ -20,27 +20,78 @@ function Ejecutar {
     }
 }
 
+function Actualizar-Path {
+    $rutas = @(
+        $env:Path
+        [Environment]::GetEnvironmentVariable('Path', 'Machine')
+        [Environment]::GetEnvironmentVariable('Path', 'User')
+        "$env:ProgramFiles\nodejs"
+        "$env:ProgramFiles\Git\cmd"
+        "$env:ProgramFiles\GitHub CLI"
+        "$env:LOCALAPPDATA\Programs\Git\cmd"
+        "$env:LOCALAPPDATA\Microsoft\WinGet\Links"
+        "$env:APPDATA\npm"
+        (Join-Path $env:USERPROFILE '.cache\codex-runtimes\codex-primary-runtime\dependencies\bin\fallback')
+    )
+    $env:Path = (($rutas -join ';') -split ';' | Where-Object { $_ } | Select-Object -Unique) -join ';'
+}
+
+function Instalar-Requisito {
+    param([string] $Id)
+    if (-not (Get-Command winget.exe -ErrorAction SilentlyContinue)) {
+        throw 'Windows necesita App Installer (WinGet). Actualizalo desde Microsoft Store y repite el CMD.'
+    }
+    Write-Host "Instalando $Id con WinGet..."
+    Ejecutar winget.exe @('install', '--id', $Id, '--exact', '--source', 'winget',
+        '--accept-package-agreements', '--accept-source-agreements')
+    Actualizar-Path
+}
+
+function Buscar-Node {
+    $runtime = Join-Path $env:USERPROFILE '.cache\codex-runtimes\codex-primary-runtime\dependencies'
+    $rutas = @(
+        Get-Command node.exe -All -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
+        Join-Path $runtime 'node\bin\node.exe'
+    )
+    foreach ($ruta in ($rutas | Select-Object -Unique)) {
+        if ((Test-Path -LiteralPath $ruta -PathType Leaf) -and
+            (& $ruta --version) -match '^v(\d+)\.' -and [int]$Matches[1] -ge 24) {
+            return $ruta
+        }
+    }
+}
+
 Push-Location -LiteralPath $PSScriptRoot
+$pathAnterior = $env:Path
 $telemetriaAnterior = $env:ASTRO_TELEMETRY_DISABLED
 $env:ASTRO_TELEMETRY_DISABLED = '1'
 try {
-    $node = (Get-Command node.exe -ErrorAction SilentlyContinue)
-    if (-not $node -or (& node --version) -notmatch '^v(?:2[4-9]|[3-9][0-9]|[0-9]{3,})\.') {
-        throw 'Instala Node.js 24 o superior, abre una nueva consola y vuelve a iniciar.'
+    if ($Modo -eq 'Publicar' -and -not $Repositorio) {
+        throw 'Indica -Repositorio USUARIO/REPOSITORIO.'
     }
+    Actualizar-Path
+    $node = Buscar-Node
+    if (-not $node) {
+        Instalar-Requisito 'OpenJS.NodeJS.LTS'
+        $node = Buscar-Node
+    }
+    if (-not $node) { throw 'WinGet termino, pero no se encontro Node.js 24 o superior.' }
+    $env:Path = "$(Split-Path -Parent $node);$env:Path"
+    Write-Host "Node.js $(& $node --version) en $node"
     $astro = 'node_modules/astro/astro.js'
     if (-not (Test-Path -LiteralPath $astro)) {
-        if (Get-Command pnpm.cmd -ErrorAction SilentlyContinue) {
-            Ejecutar pnpm.cmd @('install', '--frozen-lockfile')
-        } elseif (Get-Command npx.cmd -ErrorAction SilentlyContinue) {
+        if (Get-Command npx.cmd -ErrorAction SilentlyContinue) {
             Ejecutar npx.cmd @('--yes', 'pnpm@11.25.0', 'install', '--frozen-lockfile')
+        } elseif (Get-Command pnpm.cmd -ErrorAction SilentlyContinue) {
+            Ejecutar pnpm.cmd @('install', '--frozen-lockfile')
         } else {
-            throw 'Instala pnpm 11.25.0 o agrega npm al PATH.'
+            Instalar-Requisito 'OpenJS.NodeJS.LTS'
+            Ejecutar npx.cmd @('--yes', 'pnpm@11.25.0', 'install', '--frozen-lockfile')
         }
     }
 
-    Ejecutar node @('--test')
-    Ejecutar node @($astro, 'build', '--base', '/')
+    Ejecutar $node @('--test')
+    Ejecutar $node @($astro, 'build', '--base', '/')
 
     if ($Modo -eq 'Verificar') { return }
 
@@ -49,7 +100,7 @@ try {
         $oyente = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, $Puerto)
         try { $oyente.Start() } finally { $oyente.Stop() }
 
-        $servidor = Start-Process -FilePath $node.Source -ArgumentList @(
+        $servidor = Start-Process -FilePath $node -ArgumentList @(
             $astro, 'preview', '--base', '/', '--host', '127.0.0.1', '--port', "$Puerto"
         ) -WorkingDirectory $PSScriptRoot -WindowStyle Hidden -PassThru
         try {
@@ -74,13 +125,12 @@ try {
         return
     }
 
-    if (-not $Repositorio) { throw 'Indica -Repositorio USUARIO/REPOSITORIO.' }
-    foreach ($programa in @('git', 'gh')) {
-        if (-not (Get-Command $programa -ErrorAction SilentlyContinue)) {
-            throw "Instala $programa y vuelve a ejecutar el modo Publicar."
-        }
+    if (-not (Get-Command git.exe -ErrorAction SilentlyContinue)) { Instalar-Requisito 'Git.Git' }
+    if (-not (Get-Command gh.exe -ErrorAction SilentlyContinue)) { Instalar-Requisito 'GitHub.cli' }
+    gh auth status --hostname github.com
+    if ($LASTEXITCODE -ne 0) {
+        Ejecutar gh @('auth', 'login', '--hostname', 'github.com', '--git-protocol', 'https', '--web', '--scopes', 'workflow')
     }
-    Ejecutar gh @('auth', 'status', '--hostname', 'github.com')
     if (-not (Test-Path -LiteralPath '.git')) { Ejecutar git @('init', '-b', 'main') }
     $rama = git branch --show-current
     if ($rama -ne 'main') { throw 'El modo Publicar requiere la rama main.' }
@@ -136,6 +186,7 @@ try {
     Write-Error -Message $_.Exception.Message -ErrorAction Continue
     exit 1
 } finally {
+    $env:Path = $pathAnterior
     $env:ASTRO_TELEMETRY_DISABLED = $telemetriaAnterior
     Pop-Location
 }

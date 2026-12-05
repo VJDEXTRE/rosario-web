@@ -24,7 +24,9 @@ Astro genera el sitio en `dist/`. Los cuatro manifiestos y sus imágenes generad
 
 ## Iniciar en Windows
 
-Haz doble clic en `iniciar.cmd`. Requiere Node.js 24 o superior y pnpm o npm disponibles en el PATH. En el primer arranque instala las dependencias del lockfile, ejecuta las pruebas, compila y abre el navegador en `http://127.0.0.1:4321/` cuando el servidor responde. Presiona Enter para detenerlo.
+Haz doble clic en `iniciar.cmd`. El iniciador busca Node.js 24 o superior en el PATH de Windows y en el runtime local de Codex, igual que Inventario. Si falta, instala Node.js LTS con WinGet y actualiza el PATH de la ejecución actual. Prepara las dependencias con el lockfile, ejecuta las pruebas, compila y abre `http://127.0.0.1:4321/` cuando el servidor responde. Presiona Enter para detenerlo.
+
+Para instalar requisitos por primera vez se necesita Internet y WinGet, incluido en **App Installer** de Windows. Acepta el aviso de permisos de Windows si aparece.
 
 ```powershell
 .\iniciar.cmd -Puerto 4330
@@ -35,11 +37,10 @@ Haz doble clic en `iniciar.cmd`. Requiere Node.js 24 o superior y pnpm o npm dis
 
 ## Publicar en GitHub Pages
 
-Instala Git y GitHub CLI. Crea en GitHub un repositorio vacío sin README inicial. Para Pages con GitHub Free, elige un repositorio público si tienes permiso para compartir el material.
+Usa el repositorio de GitHub que ya creaste. El iniciador instala Git y GitHub CLI con WinGet si faltan. Si GitHub CLI todavía no tiene sesión, sigue el inicio de sesión que abre el comando. Para Pages con GitHub Free, usa un repositorio público.
 
 ```powershell
-gh auth login --hostname github.com --git-protocol https --scopes workflow
-.\iniciar.cmd -Modo Publicar -Repositorio TU_USUARIO/rosario-web
+.\iniciar.cmd -Modo Publicar -Repositorio VJDEXTRE/rosario-web
 ```
 
 Este modo prueba y compila localmente, inicializa Git si hace falta, registra los archivos del proyecto, sube `main` y habilita Pages con GitHub Actions. Luego solicita el despliegue, espera el resultado y abre la URL publicada. Usa un repositorio dedicado y deja limpio el índice de Git antes de publicar. Si el remoto ya usa otra fuente, cambia **Settings → Pages → Source** a **GitHub Actions**. También puedes disparar **Publicar Rosario** manualmente desde Actions. Cada publicación es explícita.
