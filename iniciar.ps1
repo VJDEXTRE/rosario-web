@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Local', 'Publicar', 'Verificar')]
+    [ValidateSet('Local', 'Publicar', 'Despublicar', 'Verificar')]
     [string] $Modo = 'Local',
     [ValidatePattern('^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$')]
     [string] $Repositorio,
@@ -48,6 +48,47 @@ function Instalar-Requisito {
     Actualizar-Path
 }
 
+function Conectar-GitHub {
+    if (-not (Get-Command gh.exe -ErrorAction SilentlyContinue)) { Instalar-Requisito 'GitHub.cli' }
+    gh auth status --hostname github.com
+    if ($LASTEXITCODE -ne 0) {
+        Ejecutar gh @('auth', 'login', '--hostname', 'github.com', '--git-protocol', 'https', '--web', '--scopes', 'workflow')
+    }
+}
+
+function Consultar-Pages {
+    param([string] $Endpoint)
+
+    # Windows PowerShell 5.1 convierte stderr de programas nativos en ErrorRecord.
+    # Capturarlo antes de decidir si el codigo de salida representa un fallo.
+    $ErrorActionPreference = 'Continue'
+    $PSNativeCommandUseErrorActionPreference = $false
+    $respuesta = @(& gh api $Endpoint 2>&1)
+    $codigo = $LASTEXITCODE
+
+    if ($codigo -eq 0) {
+        return ($respuesta -join "`n" | ConvertFrom-Json)
+    }
+    if (($respuesta -join ' ') -match 'HTTP 404\b') { return $null }
+    throw "No se pudo consultar Pages ($codigo): $($respuesta -join ' ')"
+}
+
+function Despublicar-Pages {
+    param([string] $Destino)
+    $permiso = Ejecutar gh @('repo', 'view', $Destino, '--json', 'viewerPermission', '--jq', '.viewerPermission')
+    if ($permiso -ne 'ADMIN') { throw 'La cuenta necesita acceso de administrador al repositorio.' }
+    $endpoint = "repos/$Destino/pages"
+    if ($null -eq (Consultar-Pages $endpoint)) {
+        Write-Host "GitHub Pages ya esta deshabilitado en $Destino."
+        return
+    }
+    Ejecutar gh @('api', '--method', 'DELETE', $endpoint)
+    if ($null -ne (Consultar-Pages $endpoint)) {
+        throw 'GitHub no confirmo que Pages quedo deshabilitado.'
+    }
+    Write-Host "GitHub Pages despublicado en $Destino."
+}
+
 function Buscar-Node {
     $runtime = Join-Path $env:USERPROFILE '.cache\codex-runtimes\codex-primary-runtime\dependencies'
     $rutas = @(
@@ -67,10 +108,15 @@ $pathAnterior = $env:Path
 $telemetriaAnterior = $env:ASTRO_TELEMETRY_DISABLED
 $env:ASTRO_TELEMETRY_DISABLED = '1'
 try {
-    if ($Modo -eq 'Publicar' -and -not $Repositorio) {
+    if ($Modo -in @('Publicar', 'Despublicar') -and -not $Repositorio) {
         throw 'Indica -Repositorio USUARIO/REPOSITORIO.'
     }
     Actualizar-Path
+    if ($Modo -eq 'Despublicar') {
+        Conectar-GitHub
+        Despublicar-Pages $Repositorio
+        return
+    }
     $node = Buscar-Node
     if (-not $node) {
         Instalar-Requisito 'OpenJS.NodeJS.LTS'
@@ -127,11 +173,7 @@ try {
     }
 
     if (-not (Get-Command git.exe -ErrorAction SilentlyContinue)) { Instalar-Requisito 'Git.Git' }
-    if (-not (Get-Command gh.exe -ErrorAction SilentlyContinue)) { Instalar-Requisito 'GitHub.cli' }
-    gh auth status --hostname github.com
-    if ($LASTEXITCODE -ne 0) {
-        Ejecutar gh @('auth', 'login', '--hostname', 'github.com', '--git-protocol', 'https', '--web', '--scopes', 'workflow')
-    }
+    Conectar-GitHub
     if (-not (Test-Path -LiteralPath '.git')) { Ejecutar git @('init', '-b', 'main') }
     $rama = git branch --show-current
     if ($rama -ne 'main') { throw 'El modo Publicar requiere la rama main.' }
@@ -151,12 +193,9 @@ try {
     if ($repo.defaultBranchRef -and $repo.defaultBranchRef.name -ne 'main') {
         throw 'La rama predeterminada de GitHub debe ser main.'
     }
-    $pagina = @(& gh api "repos/$Repositorio/pages" 2>&1)
-    $crearPagina = $LASTEXITCODE -ne 0
-    if ($crearPagina -and ($pagina -join ' ') -notmatch 'HTTP 404') {
-        throw "Consulta de Pages fallida: $($pagina -join ' ')"
-    }
-    if (-not $crearPagina -and ($pagina -join '' | ConvertFrom-Json).build_type -ne 'workflow') {
+    $pagina = Consultar-Pages "repos/$Repositorio/pages"
+    $crearPagina = $null -eq $pagina
+    if (-not $crearPagina -and $pagina.build_type -ne 'workflow') {
         throw "En https://github.com/$Repositorio/settings/pages selecciona GitHub Actions como fuente."
     }
     Ejecutar gh @('auth', 'setup-git', '--hostname', 'github.com')

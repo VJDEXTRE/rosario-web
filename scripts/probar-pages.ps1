@@ -1,0 +1,45 @@
+$ErrorActionPreference = 'Stop'
+$tokens = $null
+$errores = $null
+$ruta = Join-Path $PSScriptRoot '../iniciar.ps1'
+$ast = [System.Management.Automation.Language.Parser]::ParseFile($ruta, [ref]$tokens, [ref]$errores)
+if ($errores) { throw ($errores -join ' ') }
+$funciones = $ast.FindAll({
+    param($nodo)
+    $nodo -is [System.Management.Automation.Language.FunctionDefinitionAst]
+}, $false)
+foreach ($funcion in $funciones) { . ([scriptblock]::Create($funcion.Extent.Text)) }
+
+function gh {
+    if ($args[0] -eq 'repo') { $global:LASTEXITCODE = 0; return 'ADMIN' }
+    if ($args -contains 'DELETE') {
+        $script:publicado = $false
+        $script:borrados++
+        $global:LASTEXITCODE = 0
+        return
+    }
+    if ($script:denegado) { cmd.exe /d /c 'echo HTTP 403 1>&2 & exit /b 1'; return }
+    if ($script:publicado) {
+        $global:LASTEXITCODE = 0
+        return '{"build_type":"workflow"}'
+    }
+    cmd.exe /d /c 'echo gh: Not Found ^(HTTP 404^) 1>&2 & exit /b 1'
+}
+
+$script:publicado = $false
+$script:denegado = $false
+$script:borrados = 0
+if ($null -ne (Consultar-Pages 'repos/prueba/rosario/pages')) { throw 'Se esperaba sitio ausente.' }
+Despublicar-Pages 'prueba/rosario'
+$script:publicado = $true
+if ((Consultar-Pages 'repos/prueba/rosario/pages').build_type -ne 'workflow') { throw 'Se esperaba sitio activo.' }
+Despublicar-Pages 'prueba/rosario'
+Despublicar-Pages 'prueba/rosario'
+if ($script:borrados -ne 1) { throw 'Se esperaba una sola despublicacion.' }
+$script:denegado = $true
+$rechazado = $false
+try { Consultar-Pages 'repos/prueba/rosario/pages' } catch {
+    $rechazado = $_.Exception.Message -match 'HTTP 403'
+}
+if (-not $rechazado) { throw 'Un 403 debe detener la operacion.' }
+Write-Host 'Pruebas de Pages aprobadas.'

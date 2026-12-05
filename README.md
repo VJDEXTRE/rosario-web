@@ -49,6 +49,16 @@ Una vez abierto el enlace publicado en el celular, agrega un acceso desde el men
 
 ## Diagnóstico de publicación
 
+El HTTP 404 de la consulta de Pages significa que el sitio está ausente tras despublicarlo. El iniciador captura ese resultado en PowerShell 5.1 y 7. Puedes ejecutar `powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\probar-pages.ps1` para probar el manejo de 404 y 403 y la despublicación repetida con respuestas simuladas.
+
+Para retirar el sitio de Internet, desde esta carpeta ejecuta:
+
+```powershell
+.\iniciar.cmd -Modo Despublicar -Repositorio VJDEXTRE/rosario-web
+```
+
+Este modo deshabilita GitHub Pages en el repositorio indicado y comprueba el resultado con la API. Conserva el repositorio, su visibilidad, los commits y los archivos. Repetirlo con Pages deshabilitado devuelve un aviso de éxito. Requiere acceso de administrador y GitHub CLI. El iniciador instala GitHub CLI si falta. Para recuperar el sitio, vuelve a ejecutar el modo `Publicar`.
+
 El iniciador revisa permisos, rama predeterminada y fuente de Pages antes del push. Un 404 al consultar Pages, con acceso de administrador confirmado, hace que intente habilitar el sitio. Si GitHub rechaza esa operación, abre Settings → Pages, selecciona GitHub Actions como fuente y vuelve a ejecutar el CMD. El iniciador espera que el workflow figure como activo antes de lanzarlo y luego verifica el resultado de Actions.
 
 ## Regenerar el contenido
