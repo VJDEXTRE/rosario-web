@@ -24,6 +24,8 @@ Astro genera el sitio en `dist/`. Los cuatro manifiestos y sus imágenes generad
 
 ## Iniciar en Windows
 
+Los cuadros editables de peticiones, cantos y títulos de misterio usan fondo blanco y texto oscuro. El visor separa el canto de la petición cuando sus cajas se cruzan y conserva el fondo oscuro de las oraciones que lo necesitan. La verificación del visor también comprueba el fondo de peticiones y cantos.
+
 El visor ajusta la diapositiva al ancho y al alto disponibles, con espacio reservado para los controles. El texto editable se mide dentro de su caja al cambiar de diapositiva o de tamaño de ventana. **Leer el texto de la diapositiva** abre una transcripción ampliable cuando el original contiene texto editable.
 
 Para repetir la comprobación de recortes, compila con `node node_modules/astro/astro.js build --base /rosario-web/` y ejecuta `node scripts/probar-visor.mjs` con Playwright y Chromium disponibles. Si usas una instalación externa, indica su módulo con `PLAYWRIGHT_MODULE` y, opcionalmente, la ruta de Edge con `EDGE_BIN`. La prueba sirve el contenido de `dist/` dentro del navegador y visita las 622 diapositivas en cuatro tamaños de ventana.

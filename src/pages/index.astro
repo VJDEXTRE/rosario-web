@@ -40,6 +40,7 @@ import { grupos } from '../dias.mjs';
 </html>
 <script>
     import { misterioDelDia } from '../dias.mjs';
+    import { prepararCapas } from '../capas.mjs';
 
     type Capa = {
         caja?: [number, number, number, number];
@@ -93,7 +94,7 @@ import { grupos } from '../dias.mjs';
         lienzo.replaceChildren();
         lienzo.style.aspectRatio = `${presentacion.ancho} / ${presentacion.alto}`;
         lienzo.style.setProperty('--proporcion', String(presentacion.ancho / presentacion.alto));
-        const capas = presentacion.diapositivas[indice];
+        const capas = prepararCapas(presentacion.diapositivas[indice]);
         transcripcion.textContent = capas.flatMap(capa => capa.texto ? [capa.texto] : []).join('\n\n');
         lectura.hidden = !transcripcion.textContent;
         lectura.open = false;
@@ -121,7 +122,7 @@ import { grupos } from '../dias.mjs';
                 bloque.style.transform = `rotate(${capa.rotacion || 0}deg)`;
                 bloque.append(imagen);
             } else {
-                bloque.className = 'texto';
+                bloque.className = capa.clara ? 'texto texto-claro' : 'texto';
                 bloque.dataset.tamano = String(capa.tamano ?? 4);
                 const parrafo = document.createElement('div');
                 parrafo.textContent = capa.texto ?? '';
@@ -201,6 +202,7 @@ import { grupos } from '../dias.mjs';
     #lienzo { position: relative; width: min(100cqw, calc(100cqh * var(--proporcion, 1.333))); overflow: hidden; background: #fff; }
     .texto { display: flex; flex-direction: column; justify-content: safe center; background: #000; color: #eee; font-weight: bold; font-style: italic; padding: .4%; }
     .texto > div { flex: none; line-height: 1.12; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .texto-claro { background: #fff; color: #151118; }
     #transcripcion { white-space: pre-wrap; text-align: left; }
     #lectura { max-height: 35dvh; overflow: auto; }
     nav { display: flex; gap: .4rem; padding: .4rem 0; }
