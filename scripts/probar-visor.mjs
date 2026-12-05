@@ -39,9 +39,8 @@ try {
                         caja.bottom > nav.getBoundingClientRect().top + 1 ||
                         nav.getBoundingClientRect().bottom > innerHeight + 1) return { numero, problema: 'visor' };
                     for (const bloque of lienzo.querySelectorAll('.texto')) {
-                        if (/^(Petición:|Por el Papa\b|Ave, Ave)/iu.test(bloque.textContent) &&
-                            getComputedStyle(bloque).backgroundColor !== 'rgb(255, 255, 255)') {
-                            return { numero, problema: 'fondo oscuro en una peticion o canto' };
+                        if (getComputedStyle(bloque).backgroundColor !== 'rgb(255, 255, 255)') {
+                            return { numero, problema: 'fondo incorrecto en un cuadro editable' };
                         }
                         const texto = bloque.firstElementChild.getBoundingClientRect();
                         const limite = bloque.getBoundingClientRect();

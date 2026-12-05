@@ -24,7 +24,7 @@ Astro genera el sitio en `dist/`. Los cuatro manifiestos y sus imágenes generad
 
 ## Iniciar en Windows
 
-Los cuadros editables de peticiones, cantos y títulos de misterio usan fondo blanco y texto oscuro. El visor separa el canto de la petición cuando sus cajas se cruzan y conserva el fondo oscuro de las oraciones que lo necesitan. La verificación del visor también comprueba el fondo de peticiones y cantos.
+Todos los cuadros de texto editable usan fondo blanco y texto oscuro, aunque se cambie su redacción. Los fondos que forman parte de las imágenes originales se conservan. El visor separa el canto de la petición cuando sus cajas se cruzan. La prueba del visor comprueba el fondo de cada cuadro editable en las 622 diapositivas. Para llevar esta corrección a Internet, ejecuta el modo Publicar y verifica Gozosos 40 en una ventana privada al terminar.
 
 El visor ajusta la diapositiva al ancho y al alto disponibles, con espacio reservado para los controles. El texto editable se mide dentro de su caja al cambiar de diapositiva o de tamaño de ventana. **Leer el texto de la diapositiva** abre una transcripción ampliable cuando el original contiene texto editable.
 
