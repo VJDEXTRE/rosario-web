@@ -49,6 +49,8 @@ Una vez abierto el enlace publicado en el celular, agrega un acceso desde el men
 
 ## Diagnóstico de publicación
 
+El mensaje `function not defined: pages/0` correspondía a un filtro que Windows PowerShell 5.1 pasaba a GitHub CLI sin las comillas internas. El iniciador ahora lee el JSON paginado y selecciona el flujo activo en PowerShell. Si un intento anterior ya habilitó Pages, el siguiente reutiliza esa configuración.
+
 El HTTP 404 de la consulta de Pages significa que el sitio está ausente tras despublicarlo. El iniciador captura ese resultado en PowerShell 5.1 y 7. Puedes ejecutar `powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\probar-pages.ps1` para probar el manejo de 404 y 403 y la despublicación repetida con respuestas simuladas.
 
 Para retirar el sitio de Internet, desde esta carpeta ejecuta:

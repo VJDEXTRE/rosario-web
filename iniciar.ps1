@@ -73,6 +73,21 @@ function Consultar-Pages {
     throw "No se pudo consultar Pages ($codigo): $($respuesta -join ' ')"
 }
 
+function Buscar-FlujoPages {
+    param([string] $Destino)
+
+    # --slurp entrega todas las paginas como un unico arreglo JSON.
+    $paginas = Ejecutar gh @('api', '--paginate', '--slurp', "repos/$Destino/actions/workflows") |
+        ConvertFrom-Json
+    foreach ($pagina in $paginas) {
+        foreach ($flujo in $pagina.workflows) {
+            if ($flujo.path -eq '.github/workflows/pages.yml' -and $flujo.state -eq 'active') {
+                return [string]$flujo.id
+            }
+        }
+    }
+}
+
 function Despublicar-Pages {
     param([string] $Destino)
     $permiso = Ejecutar gh @('repo', 'view', $Destino, '--json', 'viewerPermission', '--jq', '.viewerPermission')
@@ -218,8 +233,7 @@ try {
     }
     $idFlujo = $null
     for ($intento = 0; $intento -lt 12; $intento++) {
-        $idFlujo = Ejecutar gh @('api', '--paginate', "repos/$Repositorio/actions/workflows",
-            '--jq', '.workflows[] | select(.path == ".github/workflows/pages.yml" and .state == "active") | .id')
+        $idFlujo = Buscar-FlujoPages $Repositorio
         if ($idFlujo) { break }
         Start-Sleep -Seconds 3
     }

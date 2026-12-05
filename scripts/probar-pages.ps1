@@ -11,6 +11,11 @@ $funciones = $ast.FindAll({
 foreach ($funcion in $funciones) { . ([scriptblock]::Create($funcion.Extent.Text)) }
 
 function gh {
+    if ($args -contains '--slurp') {
+        $global:LASTEXITCODE = 0
+        if ($args -contains '--jq') { throw 'No se debe pasar un filtro jq al ejecutar gh.' }
+        return '[{"workflows":[{"id":1,"path":".github/workflows/pages.yml","state":"disabled_manually"}]},{"workflows":[{"id":442400879,"path":".github/workflows/pages.yml","state":"active"}]}]'
+    }
     if ($args[0] -eq 'repo') { $global:LASTEXITCODE = 0; return 'ADMIN' }
     if ($args -contains 'DELETE') {
         $script:publicado = $false
@@ -29,6 +34,7 @@ function gh {
 $script:publicado = $false
 $script:denegado = $false
 $script:borrados = 0
+if ((Buscar-FlujoPages 'prueba/rosario') -ne '442400879') { throw 'No se encontro el flujo activo en la segunda pagina.' }
 if ($null -ne (Consultar-Pages 'repos/prueba/rosario/pages')) { throw 'Se esperaba sitio ausente.' }
 Despublicar-Pages 'prueba/rosario'
 $script:publicado = $true
