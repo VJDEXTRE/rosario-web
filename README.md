@@ -24,6 +24,10 @@ Astro genera el sitio en `dist/`. Los cuatro manifiestos y sus imágenes generad
 
 ## Iniciar en Windows
 
+El visor ajusta la diapositiva al ancho y al alto disponibles, con espacio reservado para los controles. El texto editable se mide dentro de su caja al cambiar de diapositiva o de tamaño de ventana. **Leer el texto de la diapositiva** abre una transcripción ampliable cuando el original contiene texto editable.
+
+Para repetir la comprobación de recortes, compila con `node node_modules/astro/astro.js build --base /rosario-web/` y ejecuta `node scripts/probar-visor.mjs` con Playwright y Chromium disponibles. Si usas una instalación externa, indica su módulo con `PLAYWRIGHT_MODULE` y, opcionalmente, la ruta de Edge con `EDGE_BIN`. La prueba sirve el contenido de `dist/` dentro del navegador y visita las 622 diapositivas en cuatro tamaños de ventana.
+
 Haz doble clic en `iniciar.cmd`. El iniciador busca Node.js 24 o superior en el PATH de Windows y en el runtime local de Codex, igual que Inventario. Si falta, instala Node.js LTS con WinGet y actualiza el PATH de la ejecución actual. Prepara las dependencias con el lockfile, ejecuta las pruebas, compila y abre `http://127.0.0.1:4321/` cuando el servidor responde. Presiona Enter para detenerlo.
 
 Para instalar requisitos por primera vez se necesita Internet y WinGet, incluido en **App Installer** de Windows. Acepta el aviso de permisos de Windows si aparece.

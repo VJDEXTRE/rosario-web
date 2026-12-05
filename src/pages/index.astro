@@ -10,20 +10,25 @@ import { grupos } from '../dias.mjs';
     </head>
     <body data-base={import.meta.env.BASE_URL}>
         <main>
-            <h1>Rosario de hoy</h1>
-            <p id="hoy"></p>
-            <button id="comenzar" type="button">Comenzar Rosario</button>
-            <details>
-                <summary>Elegir otros misterios</summary>
-                {grupos.map(grupo => <button type="button" data-grupo={grupo}>{grupo}</button>)}
-            </details>
-            <noscript>Activa JavaScript para abrir el Rosario.</noscript>
+            <header id="inicio">
+                <h1>Rosario de hoy</h1>
+                <p id="hoy"></p>
+                <button id="comenzar" type="button">Comenzar Rosario</button>
+                <details>
+                    <summary>Elegir otros misterios</summary>
+                    {grupos.map(grupo => <button type="button" data-grupo={grupo}>{grupo}</button>)}
+                </details>
+                <noscript>Activa JavaScript para abrir el Rosario.</noscript>
+            </header>
             <p id="estado" role="status" aria-live="polite"></p>
             <section id="visor" aria-label="Diapositivas del Rosario" hidden>
-                <div id="lienzo" role="group" tabindex="-1"></div>
+                <div id="marco">
+                    <div id="lienzo" role="group" tabindex="-1"></div>
+                </div>
                 <nav aria-label="Navegación de diapositivas">
                     <button id="anterior" type="button">Anterior</button>
                     <button id="siguiente" type="button">Siguiente</button>
+                    <button id="salir" type="button">Inicio</button>
                 </nav>
                 <details id="lectura" hidden>
                     <summary>Leer el texto de la diapositiva</summary>
@@ -52,15 +57,42 @@ import { grupos } from '../dias.mjs';
     const estado = document.querySelector('#estado')!;
     const lienzo = document.querySelector<HTMLElement>('#lienzo')!;
     const visor = document.querySelector<HTMLElement>('#visor')!;
+    const inicio = document.querySelector<HTMLElement>('#inicio')!;
     const lectura = document.querySelector<HTMLDetailsElement>('#lectura')!;
     const transcripcion = document.querySelector('#transcripcion')!;
     let presentacion: Presentacion;
     let indice = 0;
     let solicitud = 0;
 
+    function ajustarTexto() {
+        for (const bloque of lienzo.querySelectorAll<HTMLElement>('.texto')) {
+            const parrafo = bloque.firstElementChild as HTMLElement;
+            const estilo = getComputedStyle(bloque);
+            const altoDisponible = bloque.clientHeight
+                - parseFloat(estilo.paddingTop) - parseFloat(estilo.paddingBottom);
+            let minimo = 0;
+            let maximo = lienzo.clientWidth * Number(bloque.dataset.tamano) / 100;
+            for (let intento = 0; intento < 12; intento++) {
+                const tamano = (minimo + maximo) / 2;
+                parrafo.style.fontSize = tamano + 'px';
+                if (parrafo.getBoundingClientRect().height <= altoDisponible &&
+                    parrafo.scrollWidth <= parrafo.clientWidth) {
+                    minimo = tamano;
+                } else {
+                    maximo = tamano;
+                }
+            }
+            parrafo.style.fontSize = minimo + 'px';
+        }
+    }
+
+    new ResizeObserver(ajustarTexto).observe(lienzo);
+    document.fonts.ready.then(ajustarTexto);
+
     function dibujar() {
         lienzo.replaceChildren();
         lienzo.style.aspectRatio = `${presentacion.ancho} / ${presentacion.alto}`;
+        lienzo.style.setProperty('--proporcion', String(presentacion.ancho / presentacion.alto));
         const capas = presentacion.diapositivas[indice];
         transcripcion.textContent = capas.flatMap(capa => capa.texto ? [capa.texto] : []).join('\n\n');
         lectura.hidden = !transcripcion.textContent;
@@ -90,11 +122,14 @@ import { grupos } from '../dias.mjs';
                 bloque.append(imagen);
             } else {
                 bloque.className = 'texto';
-                bloque.style.fontSize = `${capa.tamano ?? 4}cqw`;
-                bloque.textContent = capa.texto ?? '';
+                bloque.dataset.tamano = String(capa.tamano ?? 4);
+                const parrafo = document.createElement('div');
+                parrafo.textContent = capa.texto ?? '';
+                bloque.append(parrafo);
             }
             lienzo.append(bloque);
         }
+        ajustarTexto();
         estado.textContent = `${presentacion.grupo} · ${indice + 1} de ${presentacion.diapositivas.length}`;
         anterior.disabled = indice === 0;
         siguiente.disabled = indice === presentacion.diapositivas.length - 1;
@@ -112,8 +147,10 @@ import { grupos } from '../dias.mjs';
             presentacion = datos;
             indice = 0;
             visor.hidden = false;
+            inicio.hidden = true;
+            document.body.classList.add('rezando');
             dibujar();
-            lienzo.focus();
+            lienzo.focus({ preventScroll: true });
         } catch {
             if (turno === solicitud) estado.textContent = 'No se pudo abrir. Toca Comenzar Rosario o vuelve a elegir el grupo.';
         }
@@ -121,6 +158,13 @@ import { grupos } from '../dias.mjs';
 
     document.querySelector('#hoy')!.textContent = `Hoy: misterios ${misterioDelDia().toLowerCase()}`;
     comenzar.addEventListener('click', () => abrir(misterioDelDia()));
+    document.querySelector('#salir')!.addEventListener('click', () => {
+        visor.hidden = true;
+        inicio.hidden = false;
+        document.body.classList.remove('rezando');
+        estado.textContent = '';
+        comenzar.focus();
+    });
     for (const boton of document.querySelectorAll<HTMLButtonElement>('[data-grupo]')) {
         boton.addEventListener('click', () => abrir(boton.dataset.grupo!));
     }
@@ -149,9 +193,16 @@ import { grupos } from '../dias.mjs';
     button:disabled { opacity: .55; cursor: default; }
     details button { margin: .25rem; }
     :focus-visible { outline: 3px solid #fff; outline-offset: 4px; }
-    #lienzo { position: relative; overflow: hidden; background: #fff; container-type: inline-size; }
-    .texto { display: grid; place-content: center; white-space: pre-wrap; background: #000; color: #eee; font-weight: bold; font-style: italic; padding: .3em; }
+    [hidden] { display: none !important; }
+    .rezando main { height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr); padding: .4rem .65rem; }
+    .rezando #estado { margin: 0 0 .4rem; }
+    #visor { display: grid; grid-template-rows: minmax(0, 1fr) auto auto; min-height: 0; }
+    #marco { container-type: size; display: grid; place-items: center; min-height: 0; }
+    #lienzo { position: relative; width: min(100cqw, calc(100cqh * var(--proporcion, 1.333))); overflow: hidden; background: #fff; }
+    .texto { display: flex; flex-direction: column; justify-content: safe center; background: #000; color: #eee; font-weight: bold; font-style: italic; padding: .4%; }
+    .texto > div { flex: none; line-height: 1.12; white-space: pre-wrap; overflow-wrap: anywhere; }
     #transcripcion { white-space: pre-wrap; text-align: left; }
-    nav { position: sticky; bottom: 0; display: flex; gap: .75rem; padding: .6rem 0; background: #141018; }
-    nav button { flex: 1; }
+    #lectura { max-height: 35dvh; overflow: auto; }
+    nav { display: flex; gap: .4rem; padding: .4rem 0; }
+    nav button { flex: 1; min-width: 0; padding-inline: .25rem; }
 </style>
