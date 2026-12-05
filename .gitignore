@@ -1,0 +1,28 @@
+# Dependencias y cachés locales
+node_modules/
+.pnpm-store/
+/.astro/
+
+# Compilación y cobertura
+/dist/
+/coverage/
+*.tsbuildinfo
+
+# Configuración privada y registros locales
+.env
+.env.*
+!.env.example
+!.env.*.example
+.npmrc.local
+*.log
+
+# Archivos auxiliares del sistema
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Presentaciones fuente, fuera del sitio publicado
+*.ppt
+*.pptx
+*.pptm
+*.ppsx

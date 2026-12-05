@@ -1,0 +1,157 @@
+---
+import { grupos } from '../dias.mjs';
+---
+<!doctype html>
+<html lang="es">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Rosario de hoy</title>
+    </head>
+    <body data-base={import.meta.env.BASE_URL}>
+        <main>
+            <h1>Rosario de hoy</h1>
+            <p id="hoy"></p>
+            <button id="comenzar" type="button">Comenzar Rosario</button>
+            <details>
+                <summary>Elegir otros misterios</summary>
+                {grupos.map(grupo => <button type="button" data-grupo={grupo}>{grupo}</button>)}
+            </details>
+            <noscript>Activa JavaScript para abrir el Rosario.</noscript>
+            <p id="estado" role="status" aria-live="polite"></p>
+            <section id="visor" aria-label="Diapositivas del Rosario" hidden>
+                <div id="lienzo" role="group" tabindex="-1"></div>
+                <nav aria-label="Navegación de diapositivas">
+                    <button id="anterior" type="button">Anterior</button>
+                    <button id="siguiente" type="button">Siguiente</button>
+                </nav>
+                <details id="lectura" hidden>
+                    <summary>Leer el texto de la diapositiva</summary>
+                    <p id="transcripcion"></p>
+                </details>
+            </section>
+        </main>
+    </body>
+</html>
+<script>
+    import { misterioDelDia } from '../dias.mjs';
+
+    type Capa = {
+        caja?: [number, number, number, number];
+        imagen?: string;
+        recorte?: [number, number, number, number];
+        rotacion?: number;
+        texto?: string;
+        tamano?: number;
+    };
+    type Presentacion = { grupo: string; ancho: number; alto: number; diapositivas: Capa[][] };
+    const base = document.body.dataset.base!.replace(/\/$/, '') + '/';
+    const comenzar = document.querySelector<HTMLButtonElement>('#comenzar')!;
+    const anterior = document.querySelector<HTMLButtonElement>('#anterior')!;
+    const siguiente = document.querySelector<HTMLButtonElement>('#siguiente')!;
+    const estado = document.querySelector('#estado')!;
+    const lienzo = document.querySelector<HTMLElement>('#lienzo')!;
+    const visor = document.querySelector<HTMLElement>('#visor')!;
+    const lectura = document.querySelector<HTMLDetailsElement>('#lectura')!;
+    const transcripcion = document.querySelector('#transcripcion')!;
+    let presentacion: Presentacion;
+    let indice = 0;
+    let solicitud = 0;
+
+    function dibujar() {
+        lienzo.replaceChildren();
+        lienzo.style.aspectRatio = `${presentacion.ancho} / ${presentacion.alto}`;
+        const capas = presentacion.diapositivas[indice];
+        transcripcion.textContent = capas.flatMap(capa => capa.texto ? [capa.texto] : []).join('\n\n');
+        lectura.hidden = !transcripcion.textContent;
+        lectura.open = false;
+        for (const capa of capas) {
+            const bloque = document.createElement('div');
+            const [x, y, w, h] = capa.caja ?? [5, 10, 90, 80];
+            Object.assign(bloque.style, {
+                position: 'absolute', left: x + '%', top: y + '%',
+                width: w + '%', height: h + '%', overflow: 'hidden'
+            });
+            if (capa.imagen) {
+                const imagen = document.createElement('img');
+                const [l, t, r, b] = capa.recorte ?? [0, 0, 0, 0];
+                const ancho = 100 - l - r;
+                const alto = 100 - t - b;
+                imagen.alt = `Imagen original de la diapositiva ${indice + 1}`;
+                imagen.src = base + 'imagenes/' + capa.imagen;
+                imagen.addEventListener('error', () => {
+                    if (lienzo.contains(imagen)) estado.textContent = 'No se pudo cargar una imagen. Vuelve a abrir el Rosario para reintentar.';
+                });
+                Object.assign(imagen.style, {
+                    position: 'absolute', width: 10000 / ancho + '%', height: 10000 / alto + '%',
+                    left: -100*l/ancho + '%', top: -100*t/alto + '%'
+                });
+                bloque.style.transform = `rotate(${capa.rotacion || 0}deg)`;
+                bloque.append(imagen);
+            } else {
+                bloque.className = 'texto';
+                bloque.style.fontSize = `${capa.tamano ?? 4}cqw`;
+                bloque.textContent = capa.texto ?? '';
+            }
+            lienzo.append(bloque);
+        }
+        estado.textContent = `${presentacion.grupo} · ${indice + 1} de ${presentacion.diapositivas.length}`;
+        anterior.disabled = indice === 0;
+        siguiente.disabled = indice === presentacion.diapositivas.length - 1;
+    }
+
+    async function abrir(grupo: string) {
+        const turno = ++solicitud;
+        estado.textContent = 'Cargando el Rosario…';
+        visor.hidden = true;
+        try {
+            const respuesta = await fetch(base + grupo.toLowerCase() + '.json');
+            if (!respuesta.ok) throw new Error(String(respuesta.status));
+            const datos: Presentacion = await respuesta.json();
+            if (turno !== solicitud) return;
+            presentacion = datos;
+            indice = 0;
+            visor.hidden = false;
+            dibujar();
+            lienzo.focus();
+        } catch {
+            if (turno === solicitud) estado.textContent = 'No se pudo abrir. Toca Comenzar Rosario o vuelve a elegir el grupo.';
+        }
+    }
+
+    document.querySelector('#hoy')!.textContent = `Hoy: misterios ${misterioDelDia().toLowerCase()}`;
+    comenzar.addEventListener('click', () => abrir(misterioDelDia()));
+    for (const boton of document.querySelectorAll<HTMLButtonElement>('[data-grupo]')) {
+        boton.addEventListener('click', () => abrir(boton.dataset.grupo!));
+    }
+    function avanzar(paso: number) {
+        if (visor.hidden) return;
+        const destino = indice + paso;
+        if (destino < 0 || destino >= presentacion.diapositivas.length) return;
+        indice = destino;
+        dibujar();
+    }
+    anterior.addEventListener('click', () => avanzar(-1));
+    siguiente.addEventListener('click', () => avanzar(1));
+    visor.addEventListener('keydown', evento => {
+        if (!['ArrowLeft', 'ArrowRight'].includes(evento.key)) return;
+        evento.preventDefault();
+        avanzar(evento.key === 'ArrowLeft' ? -1 : 1);
+    });
+</script>
+<style is:global>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #141018; color: #fff8e9; font: 1.15rem system-ui, sans-serif; }
+    main { max-width: 960px; margin: auto; padding: 1rem; text-align: center; }
+    h1 { margin: .25em 0; font: bold clamp(2rem, 6vw, 3.5rem) Georgia, serif; }
+    button, summary { cursor: pointer; min-height: 52px; font: inherit; font-weight: 700; padding: .65rem 1rem; }
+    button { background: #f4d992; color: #221629; border: 0; border-radius: .6rem; }
+    button:disabled { opacity: .55; cursor: default; }
+    details button { margin: .25rem; }
+    :focus-visible { outline: 3px solid #fff; outline-offset: 4px; }
+    #lienzo { position: relative; overflow: hidden; background: #fff; container-type: inline-size; }
+    .texto { display: grid; place-content: center; white-space: pre-wrap; background: #000; color: #eee; font-weight: bold; font-style: italic; padding: .3em; }
+    #transcripcion { white-space: pre-wrap; text-align: left; }
+    nav { position: sticky; bottom: 0; display: flex; gap: .75rem; padding: .6rem 0; background: #141018; }
+    nav button { flex: 1; }
+</style>
