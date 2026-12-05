@@ -16,7 +16,8 @@ function Ejecutar {
     param([string] $Programa, [string[]] $Argumentos)
     & $Programa @Argumentos
     if ($LASTEXITCODE -ne 0) {
-        throw "$Programa termino con codigo $LASTEXITCODE."
+        $operacion = ($Argumentos | Select-Object -First 3) -join ' '
+        throw "$Programa $operacion termino con codigo $LASTEXITCODE."
     }
 }
 
@@ -144,7 +145,20 @@ try {
     } else {
         Ejecutar git @('remote', 'add', 'origin', $destino)
     }
-    Ejecutar gh @('repo', 'view', $Repositorio, '--json', 'nameWithOwner')
+    $repo = Ejecutar gh @('repo', 'view', $Repositorio, '--json', 'viewerPermission,defaultBranchRef') |
+        ConvertFrom-Json
+    if ($repo.viewerPermission -ne 'ADMIN') { throw 'La cuenta necesita acceso de administrador al repositorio.' }
+    if ($repo.defaultBranchRef -and $repo.defaultBranchRef.name -ne 'main') {
+        throw 'La rama predeterminada de GitHub debe ser main.'
+    }
+    $pagina = @(& gh api "repos/$Repositorio/pages" 2>&1)
+    $crearPagina = $LASTEXITCODE -ne 0
+    if ($crearPagina -and ($pagina -join ' ') -notmatch 'HTTP 404') {
+        throw "Consulta de Pages fallida: $($pagina -join ' ')"
+    }
+    if (-not $crearPagina -and ($pagina -join '' | ConvertFrom-Json).build_type -ne 'workflow') {
+        throw "En https://github.com/$Repositorio/settings/pages selecciona GitHub Actions como fuente."
+    }
     Ejecutar gh @('auth', 'setup-git', '--hostname', 'github.com')
     git diff --cached --quiet
     if ($LASTEXITCODE -ne 0) { throw 'Deja limpio el indice Git antes de publicar.' }
@@ -156,18 +170,27 @@ try {
     elseif ($LASTEXITCODE -ne 0) { throw 'No se pudo comprobar el indice Git.' }
     Ejecutar git @('push', '-u', 'origin', 'main')
 
-    $pagina = gh api "repos/$Repositorio/pages" 2>$null
-    if ($LASTEXITCODE -ne 0) {
-        Ejecutar gh @('api', '--method', 'POST', "repos/$Repositorio/pages", '-f', 'build_type=workflow')
-    } elseif (($pagina | ConvertFrom-Json).build_type -ne 'workflow') {
-        throw 'En Settings > Pages, selecciona GitHub Actions como fuente y repite.'
+    if ($crearPagina) {
+        try {
+            Ejecutar gh @('api', '--method', 'POST', "repos/$Repositorio/pages", '-f', 'build_type=workflow')
+        } catch {
+            throw "GitHub rechazo habilitar Pages. Abre https://github.com/$Repositorio/settings/pages, selecciona GitHub Actions y repite. $($_.Exception.Message)"
+        }
     }
+    $idFlujo = $null
+    for ($intento = 0; $intento -lt 12; $intento++) {
+        $idFlujo = Ejecutar gh @('api', '--paginate', "repos/$Repositorio/actions/workflows",
+            '--jq', '.workflows[] | select(.path == ".github/workflows/pages.yml" and .state == "active") | .id')
+        if ($idFlujo) { break }
+        Start-Sleep -Seconds 3
+    }
+    if (-not $idFlujo) { throw "No se encontro el flujo activo. Revisa https://github.com/$Repositorio/actions." }
     $desde = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')
     $commit = Ejecutar git @('rev-parse', 'HEAD')
-    Ejecutar gh @('workflow', 'run', 'pages.yml', '--repo', $Repositorio, '--ref', 'main')
+    Ejecutar gh @('workflow', 'run', [string]$idFlujo, '--repo', $Repositorio, '--ref', 'main')
     $ejecucion = $null
     for ($intento = 0; $intento -lt 20; $intento++) {
-        $lista = Ejecutar gh @('run', 'list', '--repo', $Repositorio, '--workflow', 'pages.yml',
+        $lista = Ejecutar gh @('run', 'list', '--repo', $Repositorio, '--workflow', [string]$idFlujo,
             '--branch', 'main', '--event', 'workflow_dispatch', '--commit', $commit,
             '--created', ">=$desde", '--limit', '1', '--json', 'databaseId')
         $ejecucion = ($lista | ConvertFrom-Json) | Select-Object -First 1

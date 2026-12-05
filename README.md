@@ -47,6 +47,10 @@ Este modo prueba y compila localmente, inicializa Git si hace falta, registra lo
 
 Una vez abierto el enlace publicado en el celular, agrega un acceso desde el menú del navegador a la pantalla de inicio. Para revertir una actualización, usa `git revert` para su commit y vuelve a ejecutar el modo Publicar.
 
+## Diagnóstico de publicación
+
+El iniciador revisa permisos, rama predeterminada y fuente de Pages antes del push. Un 404 al consultar Pages, con acceso de administrador confirmado, hace que intente habilitar el sitio. Si GitHub rechaza esa operación, abre Settings → Pages, selecciona GitHub Actions como fuente y vuelve a ejecutar el CMD. El iniciador espera que el workflow figure como activo antes de lanzarlo y luego verifica el resultado de Actions.
+
 ## Regenerar el contenido
 
 Se requiere Python y Pillow con soporte WebP. Desde esta carpeta:
