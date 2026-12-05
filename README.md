@@ -55,6 +55,8 @@ Una vez abierto el enlace publicado en el celular, agrega un acceso desde el men
 
 ## Diagnóstico de publicación
 
+Si la compilación y la carga del artefacto pasan, pero `actions/deploy-pages` devuelve `Deployment failed, try again later.`, el CMD reintenta una sola vez los trabajos fallidos de la misma ejecución de Actions. Reutiliza el commit que ya subiste. Si vuelve a fallar o el error es distinto, el CMD muestra el enlace de la ejecución para revisar el detalle.
+
 El mensaje `function not defined: pages/0` correspondía a un filtro que Windows PowerShell 5.1 pasaba a GitHub CLI sin las comillas internas. El iniciador ahora lee el JSON paginado y selecciona el flujo activo en PowerShell. Si un intento anterior ya habilitó Pages, el siguiente reutiliza esa configuración.
 
 El HTTP 404 de la consulta de Pages significa que el sitio está ausente tras despublicarlo. El iniciador captura ese resultado en PowerShell 5.1 y 7. Puedes ejecutar `powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\probar-pages.ps1` para probar el manejo de 404 y 403 y la despublicación repetida con respuestas simuladas.

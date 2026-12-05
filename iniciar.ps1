@@ -73,6 +73,27 @@ function Consultar-Pages {
     throw "No se pudo consultar Pages ($codigo): $($respuesta -join ' ')"
 }
 
+function Esperar-DesplieguePages {
+    param([string] $Destino, [string] $Id)
+
+    $url = "https://github.com/$Destino/actions/runs/$Id"
+    gh run watch $Id --repo $Destino --exit-status
+    if ($LASTEXITCODE -eq 0) { return }
+
+    $estado = Ejecutar gh @('run', 'view', $Id, '--repo', $Destino, '--json', 'conclusion') |
+        ConvertFrom-Json
+    if ($estado.conclusion -eq 'failure') {
+        $registro = Ejecutar gh @('run', 'view', $Id, '--repo', $Destino, '--log-failed')
+        if (($registro -join "`n") -match '(?im)Run actions/deploy-pages@[^\t\r\n]+\t[^\r\n]*##\[error\]Deployment failed, try again later\.') {
+            Write-Host "GitHub Pages pidio reintentar. Repitiendo una vez la ejecucion $Id."
+            Ejecutar gh @('run', 'rerun', $Id, '--repo', $Destino, '--failed')
+            gh run watch $Id --repo $Destino --exit-status
+            if ($LASTEXITCODE -eq 0) { return }
+        }
+    }
+    throw "GitHub Actions no confirmo la publicacion. Revisa $url"
+}
+
 function Buscar-FlujoPages {
     param([string] $Destino)
 
@@ -253,7 +274,7 @@ try {
     if (-not $ejecucion) {
         throw "Despliegue solicitado. Consulta https://github.com/$Repositorio/actions."
     }
-    Ejecutar gh @('run', 'watch', [string]$ejecucion.databaseId, '--repo', $Repositorio, '--exit-status')
+    Esperar-DesplieguePages $Repositorio ([string]$ejecucion.databaseId)
     $url = Ejecutar gh @('api', "repos/$Repositorio/pages", '--jq', '.html_url')
     if ($url -notmatch '^https://') { throw 'GitHub Pages no devolvio una URL HTTPS.' }
     Write-Host "Web publicada en $url"

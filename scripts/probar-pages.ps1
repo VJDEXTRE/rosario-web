@@ -11,6 +11,20 @@ $funciones = $ast.FindAll({
 foreach ($funcion in $funciones) { . ([scriptblock]::Create($funcion.Extent.Text)) }
 
 function gh {
+    if ($args[0] -eq 'run') {
+        $global:LASTEXITCODE = 0
+        switch ($args[1]) {
+            'watch' {
+                if ($script:reintentos -eq 0 -or $script:falloPersistente) { $global:LASTEXITCODE = 1 }
+            }
+            'rerun' { $script:reintentos++ }
+            'view' {
+                if ($args -contains '--log-failed') { return $script:registro }
+                return '{"conclusion":"failure"}'
+            }
+        }
+        return
+    }
     if ($args -contains '--slurp') {
         $global:LASTEXITCODE = 0
         if ($args -contains '--jq') { throw 'No se debe pasar un filtro jq al ejecutar gh.' }
@@ -48,4 +62,20 @@ try { Consultar-Pages 'repos/prueba/rosario/pages' } catch {
     $rechazado = $_.Exception.Message -match 'HTTP 403'
 }
 if (-not $rechazado) { throw 'Un 403 debe detener la operacion.' }
+$script:registro = "publicar`tRun actions/deploy-pages@v4`t2026-12-05T22:14:21Z ##[error]Deployment failed, try again later."
+$script:reintentos = 0
+$script:falloPersistente = $false
+Esperar-DesplieguePages 'prueba/rosario' '123'
+if ($script:reintentos -ne 1) { throw 'Se esperaba un reintento.' }
+foreach ($registro in @($script:registro, 'Error de compilacion')) {
+    $script:registro = $registro
+    $script:reintentos = 0
+    $script:falloPersistente = $true
+    $rechazado = $false
+    try { Esperar-DesplieguePages 'prueba/rosario' '123' } catch {
+        $rechazado = $_.Exception.Message -match '/actions/runs/123'
+    }
+    $esperados = [int]($registro -match 'try again later')
+    if (-not $rechazado -or $script:reintentos -ne $esperados) { throw 'Manejo de fallo incorrecto.' }
+}
 Write-Host 'Pruebas de Pages aprobadas.'
